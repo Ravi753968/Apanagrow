@@ -36,6 +36,10 @@ prisma/
    cd /path/to/ApnaGrow
    npm install
    ```
+   The postinstall hook runs `prisma generate` automatically. If you need to run it manually:
+   ```bash
+   npm run prisma:generate
+   ```
 2. Configure environment variables
    ```bash
    cp .env.example .env
