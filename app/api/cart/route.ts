@@ -41,6 +41,19 @@ export async function POST(request: Request) {
   const productId = body.productId as string;
   const variantId = (body.variantId as string) || null;
   const quantity = Number(body.quantity || 1);
+  if (quantity < 1) {
+    return NextResponse.json({ error: "Quantity must be at least 1" }, { status: 400 });
+  }
+
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    include: { variants: true },
+  });
+  if (!product) {
+    return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  }
+  const variant = variantId ? product.variants.find((item) => item.id === variantId) : null;
+  const availableStock = variant ? variant.stock : product.stock;
 
   const cart = await prisma.cart.upsert({
     where: { userId: user.id },
@@ -52,10 +65,18 @@ export async function POST(request: Request) {
     where: { cartId: cart.id, productId, variantId },
   });
 
+  const newQuantity = (existing?.quantity ?? 0) + quantity;
+  if (newQuantity > availableStock) {
+    return NextResponse.json(
+      { error: "Insufficient stock available" },
+      { status: 400 }
+    );
+  }
+
   if (existing) {
     await prisma.cartItem.update({
       where: { id: existing.id },
-      data: { quantity: existing.quantity + quantity },
+      data: { quantity: newQuantity },
     });
   } else {
     await prisma.cartItem.create({

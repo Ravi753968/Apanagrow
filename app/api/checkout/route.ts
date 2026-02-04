@@ -17,34 +17,48 @@ export async function POST() {
     return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
   }
 
+  for (const item of cart.items) {
+    const availableStock = item.variant?.stock ?? item.product.stock;
+    if (item.quantity > availableStock) {
+      return NextResponse.json(
+        { error: `Insufficient stock for ${item.product.name}` },
+        { status: 400 }
+      );
+    }
+  }
+
   const amount = calculateCartTotal(cart.items);
 
-  const razorpayOrder = await razorpay.orders.create({
-    amount: amount * 100,
-    currency: "INR",
-    receipt: `rcpt_${cart.id}`,
-  });
+  try {
+    const razorpayOrder = await razorpay.orders.create({
+      amount: amount * 100,
+      currency: "INR",
+      receipt: `rcpt_${cart.id}`,
+    });
 
-  const order = await prisma.order.create({
-    data: {
-      userId: user.id,
-      total: amount,
-      razorpayOrderId: razorpayOrder.id,
-      items: {
-        create: cart.items.map((item) => ({
-          productId: item.productId,
-          variantId: item.variantId,
-          quantity: item.quantity,
-          price: item.variant?.price ?? item.product.basePrice,
-        })),
+    const order = await prisma.order.create({
+      data: {
+        userId: user.id,
+        total: amount,
+        razorpayOrderId: razorpayOrder.id,
+        items: {
+          create: cart.items.map((item) => ({
+            productId: item.productId,
+            variantId: item.variantId,
+            quantity: item.quantity,
+            price: item.variant?.price ?? item.product.basePrice,
+          })),
+        },
       },
-    },
-  });
+    });
 
-  return NextResponse.json({
-    key: process.env.RAZORPAY_KEY_ID,
-    amount: amount * 100,
-    razorpayOrderId: razorpayOrder.id,
-    orderId: order.id,
-  });
+    return NextResponse.json({
+      key: process.env.RAZORPAY_KEY_ID,
+      amount: amount * 100,
+      razorpayOrderId: razorpayOrder.id,
+      orderId: order.id,
+    });
+  } catch (error) {
+    return NextResponse.json({ error: "Unable to create Razorpay order" }, { status: 500 });
+  }
 }

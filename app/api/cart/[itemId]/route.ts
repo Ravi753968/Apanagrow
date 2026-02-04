@@ -11,9 +11,23 @@ export async function PATCH(
 
   const body = await request.json();
   const quantity = Number(body.quantity || 1);
+  if (quantity < 1) {
+    return NextResponse.json({ error: "Quantity must be at least 1" }, { status: 400 });
+  }
 
-  const item = await prisma.cartItem.findUnique({ where: { id: params.itemId } });
+  const item = await prisma.cartItem.findFirst({
+    where: { id: params.itemId, cart: { userId: user.id } },
+    include: { product: true, variant: true },
+  });
   if (!item) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+
+  const availableStock = item.variant?.stock ?? item.product.stock;
+  if (quantity > availableStock) {
+    return NextResponse.json(
+      { error: "Insufficient stock available" },
+      { status: 400 }
+    );
+  }
 
   await prisma.cartItem.update({
     where: { id: params.itemId },
@@ -29,6 +43,11 @@ export async function DELETE(
 ) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const item = await prisma.cartItem.findFirst({
+    where: { id: params.itemId, cart: { userId: user.id } },
+  });
+  if (!item) return NextResponse.json({ error: "Item not found" }, { status: 404 });
 
   await prisma.cartItem.delete({ where: { id: params.itemId } });
   return NextResponse.json({ success: true });
